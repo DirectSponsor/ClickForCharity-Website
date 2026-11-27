@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Click for Charity advert</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    .cfc-ad {
+      position: relative;
+      display: block;
+      width: 300px;
+      height: 250px;
+      overflow: hidden;
+      color: #fff;
+      text-decoration: none;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #343d7d url("background.jpg") center / cover no-repeat;
+      isolation: isolate;
+    }
+    .cfc-ad::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(180deg, rgba(18,25,65,.02), rgba(13,19,52,.22));
+    }
+    .message {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      text-shadow: 0 2px 5px rgba(0,0,0,.48);
+      opacity: 0;
+      animation: message-fade 4.4s linear infinite;
+    }
+    .message-one { animation-delay: 0s; }
+    .message-two { animation-delay: -2.2s; }
+    .headline {
+      display: block;
+      font-size: 29px;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: -.5px;
+    }
+    .rule {
+      width: 68px;
+      height: 2px;
+      margin-top: 19px;
+      background: rgba(255,255,255,.82);
+      border-radius: 2px;
+    }
+    @keyframes message-fade {
+      0%, 45.45% { opacity: 1; }
+      50%, 95.45% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .message { animation: none; }
+      .message-one { opacity: 1; }
+      .message-two { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="cfc-ad" href="https://clickforcharity.net/" target="_blank" rel="noopener"
+     aria-label="Visit Click for Charity">
+    <span class="message message-one">
+      <span class="headline">Advertise on<br>Click for Charity</span>
+      <span class="rule"></span>
+    </span>
+    <span class="message message-two">
+      <span class="headline">Support our<br>projects</span>
+      <span class="rule"></span>
+    </span>
+  </a>
+</body>
+</html>
