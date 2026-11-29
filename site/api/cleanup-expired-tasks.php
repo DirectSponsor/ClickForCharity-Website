@@ -5,6 +5,12 @@
  * Run this periodically (e.g., daily cron job)
  */
 
+// CLI only. This deletes expired task data, so a web request must never trigger it.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 header('Content-Type: application/json');
 
 // Error logging

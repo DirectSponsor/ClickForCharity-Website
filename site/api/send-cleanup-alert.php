@@ -6,6 +6,12 @@
  * (Replace dashes with spaces in cron syntax)
  */
 
+// CLI only: cron job, never a web request.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 // Load configuration
 $configFile = '/var/clickforcharity-data/config/alerts.json';
 $config = [
