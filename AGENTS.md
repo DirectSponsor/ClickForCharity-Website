@@ -82,7 +82,8 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
   and is restricted to root (directory 700, file 600). `/var/clickforcharity-data/`
   is outside the backup and deploy paths; the separate daily server backups cover it.
   The old local tar under `~/backups/clickforcharity-deploys/` duplicated git-tracked
-  source and is no longer created. Existing local archives are untouched (`TODO.md`).
+  source and is no longer created. Seven legacy local archives were removed with Andy's
+  explicit approval on 2026-12-08; the server snapshot was left intact.
 - **Retention:** after successful HTTP checks of `/`, `/thank-you/` and both fonts,
   keep the two newest verified server snapshots. `deploy.sh` lists exact older
   archive paths and asks separately before removing them; `--auto` leaves them
