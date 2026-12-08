@@ -76,7 +76,7 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
   ~1.1 MB); the script excludes it. No webroot symlinks were found. The exact-option rsync
   dry run exited 0 with **zero deletions**; a checksum dry run found only `thank-you/index.html`
   and `thank-you/ReadMe.txt` changed, plus four new font/licence files and their directory.
-- **Fixed locally, not yet exercised on production:** the old local backup excluded `site/`.
+- **Fixed and exercised on 2026-12-08:** the old local backup excluded `site/`.
   `deploy.sh` now archives it under `~/backups/clickforcharity-deploys/`, and before rsync
   snapshots the **actual live webroot** to `/root/backups/clickforcharity-deploys/` on es1.
   Both archives are checked for readability and required files; the remote archive includes
@@ -87,6 +87,10 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
   deletions. Before any deploy inspect `git status`, the full preview and the backup path;
   confirm `data/analytics/` remains excluded from the rsync. The deploy script can still
   auto-commit dirty worktrees, so do not run it with unrelated changes.
+- **Gotcha (2026-12-08):** rsync says `cannot delete non-empty directory: data` because
+  only the excluded server-side `data/analytics/` exists there. The deploy returned 0;
+  all 266 reports remained. Check the exit code and report count; do not treat the
+  message alone as a deletion or silently remove the exclusion.
 - **Recovery (requires explicit approval; do not run a restore during an audit):** verify
   the latest remote archive with `tar -tzf`, then extract the needed site files into
   `/var/www/clickforcharity.net/` from its `public_html/` tree. Do not overwrite newer
@@ -96,7 +100,10 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
 - After deployment check `/`, `/thank-you/` and both `/thank-you/fonts/*.woff2` over
   HTTPS; confirm the thank-you page makes no Google Fonts requests.
 
-The backup commands were not run on es1 as part of this fix; no deploy or restore was done.
+The 2026-12-08 deploy had zero deletions and created/verified both backups before copying
+the thank-you fonts. The server archive was mode 600 under `/root/backups/`; the live page
+and both fonts returned 200, loaded on desktop/mobile, and the timer reached its smiley
+without a Google Fonts request. No restore was run.
 
 ## Monitoring
 
