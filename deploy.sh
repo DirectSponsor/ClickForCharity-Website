@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ClickForCharity Deployment Script
-# Safe deployment with data separation and backup rotation
+# Safe deployment with data separation and pre-deploy backups
 
 set -e  # Exit on any error
 
@@ -10,8 +10,9 @@ REMOTE_HOST="clickforcharity"
 REMOTE_PATH="/var/www/clickforcharity.net/public_html"
 LOCAL_PATH="$(pwd)"
 BACKUP_DIR="$HOME/backups/clickforcharity-deploys"
+REMOTE_BACKUP_DIR="/root/backups/clickforcharity-deploys"
 
-# Non-interactive mode: -y / --auto / DEPLOY_AUTO=1 answers all prompts yes
+# Non-interactive mode: -y / --auto / DEPLOY_AUTO=1 skips prompts (not deletions)
 # (agent/CI use). Humans still get the prompts.
 AUTO_MODE=false
 for arg in "$@"; do
@@ -19,7 +20,7 @@ for arg in "$@"; do
 done
 [[ "${DEPLOY_AUTO:-0}" == "1" ]] && AUTO_MODE=true
 
-# Prompt helper — AUTO_MODE returns true without reading stdin.
+# Prompt helper - AUTO_MODE returns true without reading stdin.
 # All remote commands get </dev/null so they can't consume piped stdin.
 confirm() {
     local prompt="$1"
@@ -123,35 +124,54 @@ pre_deploy_checks() {
 create_local_backup() {
     log "Creating local backup..."
     
-    mkdir -p "$BACKUP_DIR"
+    mkdir -p -m 700 "$BACKUP_DIR"
+    chmod 700 "$BACKUP_DIR"
     
-    local timestamp=$(date +%Y%m%d-%H%M%S)
-    local backup_file="$BACKUP_DIR/clickforcharity-local-$timestamp.tar.gz"
+    local backup_file
+    backup_file=$(mktemp --suffix=.tar.gz "$BACKUP_DIR/clickforcharity-local-$(date +%Y%m%d-%H%M%S)-XXXXXX")
     
-    tar -czf "$backup_file" \
-        --exclude='.git' \
-        --exclude='node_modules' \
-        --exclude='*.tmp' \
-        --exclude='*.log' \
-        --exclude='deploy.sh' \
-        --exclude='site' \
-        -C "$(dirname "$LOCAL_PATH")" \
-        "$(basename "$LOCAL_PATH")"
+    (umask 077
+        tar -czf "$backup_file" \
+            --exclude='.git' \
+            --exclude='node_modules' \
+            --exclude='*.tmp' \
+            --exclude='*.log' \
+            --exclude='deploy.sh' \
+            -C "$(dirname "$LOCAL_PATH")" \
+            "$(basename "$LOCAL_PATH")"
+    )
+    tar -tzf "$backup_file" >/dev/null
+    tar -tf "$backup_file" "$(basename "$LOCAL_PATH")/site/index.html" >/dev/null
     
     success "Local backup created: $backup_file"
-    
-    # Keep 6 most recent
-    cd "$BACKUP_DIR"
-    ls -t clickforcharity-local-*.tar.gz | tail -n +7 | xargs -r rm -f
-    cd "$LOCAL_PATH"
+}
+
+# Snapshot the actual live webroot, including server-only analytics, before --delete.
+create_remote_backup() {
+    log "Backing up live webroot outside the webroot..."
+
+    ssh "$REMOTE_HOST" </dev/null "
+        set -e
+        umask 077
+        backup_dir='$REMOTE_BACKUP_DIR'
+        mkdir -p \"\$backup_dir\"
+        chmod 700 \"\$backup_dir\"
+        backup_file=\$(mktemp --suffix=.tar.gz \"\$backup_dir/webroot-\$(date +%Y%m%d-%H%M%S)-XXXXXX\")
+        trap 'rm -f \"\$backup_file\"' EXIT
+        tar -czf \"\$backup_file\" -C '$(dirname "$REMOTE_PATH")' '$(basename "$REMOTE_PATH")'
+        tar -tzf \"\$backup_file\" >/dev/null
+        tar -tf \"\$backup_file\" public_html/index.html public_html/thank-you/index.html public_html/data/analytics/ >/dev/null
+        trap - EXIT
+        echo \"Backup verified: \$backup_file\"
+    "
 }
 
 # Safety check: preview deletions before they happen
 preview_deletions() {
     log "Checking for files that would be DELETED on server..."
     
-    local deletions
-    deletions=$(rsync -avzn --delete --itemize-changes \
+    local preview deletions
+    if ! preview=$(rsync -avzn --delete --itemize-changes \
         --exclude='.git/' \
         --exclude='node_modules/' \
         --exclude='*.tmp' \
@@ -161,12 +181,19 @@ preview_deletions() {
         --exclude='Thumbs.db' \
         --exclude='site/' \
         --exclude='data/analytics/' \
-        "$LOCAL_PATH/site/" "$REMOTE_HOST:$REMOTE_PATH/" </dev/null 2>/dev/null | grep '^\*deleting' || true)
+        "$LOCAL_PATH/site/" "$REMOTE_HOST:$REMOTE_PATH/" </dev/null); then
+        error "Dry run failed; refusing to deploy."
+    fi
+    printf '%s\n' "$preview"
+    deletions=$(printf '%s\n' "$preview" | grep '^\*deleting' || true)
     
     if [[ -n "$deletions" ]]; then
         warning "⚠️  The following files will be DELETED from the server:"
         echo "$deletions" | sed 's/^\*deleting   /  - /'
         echo ""
+        if $AUTO_MODE; then
+            error "Refusing to auto-approve deletions."
+        fi
         if ! confirm "Continue with these deletions? (y/N): "; then
             error "Deployment cancelled to prevent deletions."
         fi
@@ -234,8 +261,9 @@ main() {
     
     auto_commit_changes
     pre_deploy_checks
-    create_local_backup
     preview_deletions
+    create_local_backup
+    create_remote_backup
     deploy_files
     fix_permissions
     

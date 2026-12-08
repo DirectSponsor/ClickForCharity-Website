@@ -62,12 +62,12 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
    identical. If it is missing on es1, **every coin award fails silently with `Forbidden`** — no
    error the user sees. Check this first when awards stop working. Detail: `docs/BALANCE_SECRET.md`.
 3. **After content changes, run `build.sh`**, or the included blocks on other pages stay stale.
-4. **Do not run `./deploy.sh` until its site backup and preview are fixed** (Deploy safety below).
-   Once fixed, use it rather than a hand rsync: it sets the required ownership and permissions.
+4. **Deploy only with `./deploy.sh` after reviewing the full dry run** (Deploy safety below).
+   Do not hand rsync: the script sets the required ownership and permissions.
 5. **Significant work gets a changelog entry** — `./add-changelog.sh`, per the convention in
    `../AGENTS.md`.
 
-## Deploy safety (read-only check 2026-12-08)
+## Deploy safety (read-only site check 2026-12-08)
 
 - `deploy.sh` rsyncs **all** of `site/` to `/var/www/clickforcharity.net/public_html/` on
   `clickforcharity` with `--delete`, then recursively sets ownership to `www-data` and modes to
@@ -76,20 +76,27 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
   ~1.1 MB); the script excludes it. No webroot symlinks were found. The exact-option rsync
   dry run exited 0 with **zero deletions**; a checksum dry run found only `thank-you/index.html`
   and `thank-you/ReadMe.txt` changed, plus four new font/licence files and their directory.
-- **Blocked:** `create_local_backup()` explicitly excludes `site/`, so its tarballs contain none
-  of the files a deploy overwrites. No site backup was found at the checked server locations
-  `/root/backups/clickforcharity*` or `/var/backups/clickforcharity*`. There is no documented
-  rollback for a failed full-site rsync. Also, `preview_deletions()` suppresses rsync errors
-  and treats a failed preview as "No files will be deleted"; `--auto` accepts any deletions.
-- Before a future deploy: fix those two script defects (`TODO.md`), inspect `git status` and the
-  full dry-run changes/deletions with a successful exit code, and confirm `data/analytics/`
-  remains excluded. Back up the **actual remote webroot outside the webroot** first, without
-  copying user data into git; verify that the backup can restore overwritten files. If an
-  rsync or permission step fails, restore from that snapshot, not from the local tarball.
-  After deployment check `/`, `/thank-you/` and both `/thank-you/fonts/*.woff2` over HTTPS;
-  confirm the thank-you page makes no Google Fonts requests.
+- **Fixed locally, not yet exercised on production:** the old local backup excluded `site/`.
+  `deploy.sh` now archives it under `~/backups/clickforcharity-deploys/`, and before rsync
+  snapshots the **actual live webroot** to `/root/backups/clickforcharity-deploys/` on es1.
+  Both archives are checked for readability and required files; the remote archive includes
+  `data/analytics/`, stays outside the webroot, and is restricted to root (directory 700,
+  file 600). `/var/clickforcharity-data/` is not in either backup or deploy. Neither backup
+  is auto-pruned; retention is a separate decision in `TODO.md`.
+- The dry run now prints all changes, fails on rsync errors, and refuses to auto-approve
+  deletions. Before any deploy inspect `git status`, the full preview and the backup path;
+  confirm `data/analytics/` remains excluded from the rsync. The deploy script can still
+  auto-commit dirty worktrees, so do not run it with unrelated changes.
+- **Recovery (requires explicit approval; do not run a restore during an audit):** verify
+  the latest remote archive with `tar -tzf`, then extract the needed site files into
+  `/var/www/clickforcharity.net/` from its `public_html/` tree. Do not overwrite newer
+  `public_html/data/analytics/` reports in a site-code rollback; inspect any new paths
+  separately because tar extraction does not delete files added by a failed deploy.
+  The local tar contains the *new* source, not the previous live site; use the remote one.
+- After deployment check `/`, `/thank-you/` and both `/thank-you/fonts/*.woff2` over
+  HTTPS; confirm the thank-you page makes no Google Fonts requests.
 
-Pending script fixes are in `TODO.md`. This check did not deploy or alter the server.
+The backup commands were not run on es1 as part of this fix; no deploy or restore was done.
 
 ## Monitoring
 
