@@ -15,6 +15,20 @@ Tasks, platforms, and expiry are already documented in [TASK-SYSTEM-DOCS.md](TAS
 
 For now a person can add that task by hand in `admin-simple-tasks.html` when a news post goes out.
 
+## Source for recipient posts
+
+The recipient roster comes from
+`https://directsponsor.net/api/simple-profile.php?action=recipients` (`usernames` in the
+response). DirectSponsor reads the `recipient` role from its server-side
+`userdata/profiles/{userId}-{username}.txt` JSON files; the endpoint returns only usernames.
+Do not infer recipients from the fundraiser `list`: it omits people without an active fundraiser.
+
+For each username, read
+`https://directsponsor.net/api/posts-api.php?action=user_posts&username=X` for their posts
+(including ordinary posts). `news_feed` is a narrower feed: recipient **News updates** only.
+The post `updated` and fundraiser `last_updated` fields are Unix timestamps; neither feed
+turns an absent post into a closed-status record.
+
 ## Later, on our own site
 
 Replacing the task can be automated, because the task list is ours (`data/complex-tasks/tasks.json`, written from the admin save API). When a new news post is published:
