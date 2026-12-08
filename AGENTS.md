@@ -1,115 +1,84 @@
-# ClickForCharity.net - AI Agent Guide
+# clickforcharity.net — agent guide
 
-This file documents important system information for AI agents working on ClickForCharity.net.
+Shared rules: `../../AGENTS.md` (house-wide) and `../AGENTS.md` (DirectSponsor network). Read
+both first. Anything below takes precedence over them.
 
-## Project Overview
+## Index
 
-**ClickForCharity.net** is a platform where users support charitable projects through actions rather than money — completing tasks and viewing ads earns coins that are allocated to real verified projects.
+| Section | Use it for |
+|---|---|
+| **Brief** | What the site is, who it's for |
+| **Current** | What is live now, as of 2026-11-29 |
+| **Data** | Paths, endpoints, secrets, deploy |
+| **Rules** | The things that break the site if you get them wrong |
+| **Monitoring** | The checker that lives in a different repo |
+| **Archive** | Decisions that no longer apply |
 
-- **Live Site**: [clickforcharity.net](https://clickforcharity.net/)
-- **Tech Stack**: PHP/Apache, file-based storage, shared auth system
-- **Data Directory**: `/var/clickforcharity-data/` (user data, separate from site code — never commit or expose)
-- **Web Root (local)**: `/home/andy/work/projects/clickforcharity.net/site/`
-- **Web Root (server)**: `/var/www/clickforcharity.net/public_html/`
-- **Server**: es1 (`clickforcharity` SSH alias, 89.116.173.103)
+## Brief
 
-## Part of the DirectSponsor Ecosystem
+Users support real, verified charitable projects through actions instead of money: they complete
+tasks and view ads to earn coins, then allocate those coins to a project. Live at
+clickforcharity.net. Part of the DirectSponsor network — shared auth, but not shared code.
 
-- **directsponsor.net** — main charity platform and project management
-- **roflfaucet.com** — gaming site where players earn coins for charity
-- **auth.directsponsor.org** — shared authentication across all sites
+## Current (2026-11-29)
 
-## Key Systems
+| Thing | State |
+|---|---|
+| Server | es1 (`es1-clickforcharity`, 89.116.173.103), Debian 12, PHP/Apache |
+| Web root, local | `~/work/projects/clickforcharity.net/site/` |
+| Web root, server | `/var/www/clickforcharity.net/public_html/` |
+| Live user data | `/var/clickforcharity-data/` — not in the repo, never deployed to |
+| Storage | flat files, no database |
+| Content | HTML includes expanded by `build.sh` |
+| Auth | shared JWT from auth.directsponsor.org |
 
-### Authentication
-- Shared JWT-based auth via `auth.directsponsor.org`
-- Auth JS loaded from shared script — do not duplicate auth logic locally
+## Data
 
-### Task & Ad System
-- **Tasks/PTC**: Users complete tasks to earn coins (`api/get-tasks.php`, `api/save-task.php`)
-- **Banner Ads**: Rotated via `api/get-ads.php`, managed via admin interface (`admin-ads.html`)
-- **User Balance**: Tracked via `api/get_balance.php`
+| Path | Purpose |
+|---|---|
+| `site/` | Web root — HTML, PHP, assets |
+| `site/api/` | PHP API endpoints |
+| `includes/` | Reusable HTML fragments: source for `build.sh`, **not** inside `site/` |
+| `docs/` | Documentation (`docs/BALANCE_SECRET.md`) |
+| `build.sh` | Expands includes across all pages |
+| `deploy.sh` | Commit, push, rsync to es1, fix permissions |
+| `add-changelog.sh` | User-facing changelog entry |
 
-### Balance Update Security
-- `site/api/write_balance.php` proxies coin awards to the auth server and must include a shared secret
-- Secret lives at `/etc/ds-balance-secret` on both es1 and es3 (auth server) — **must match**
-- If this file is missing on es1, all coin awards silently fail with `Forbidden`
-- See `docs/BALANCE_SECRET.md` for full details and setup instructions
+### Systems
 
-### Content Management
-- **Include System**: Uses HTML comments for auto-included content
-  - Format: `<!-- include file.html -->` and `<!-- end include file.html -->`
-  - Updated via `build.sh` to maintain consistency across pages
-- **Build Script**: `/home/andy/work/projects/clickforcharity.net/build.sh`
+- **Tasks / PTC** — `api/get-tasks.php`, `api/save-task.php`
+- **Banner ads** — rotated by `api/get-ads.php`, managed in `admin-ads.html`
+- **Balance** — read via `api/get_balance.php`, written through `site/api/write_balance.php`
+- **Includes** — `<!-- include file.html -->` … `<!-- end include file.html -->`, expanded by
+  `build.sh`. Edit the fragment in `includes/`, run `build.sh`, never hand-edit the copies.
+
+## Rules
+
+1. **`/var/clickforcharity-data/` is untouchable.** It sits parallel to `site/`, not inside it.
+   Never rsync, deploy or commit it.
+2. **`write_balance.php` needs the shared secret to match.** It proxies coin awards to the auth
+   server; the secret is at `/etc/ds-balance-secret` on **both** es1 and es3 and the two must be
+   identical. If it is missing on es1, **every coin award fails silently with `Forbidden`** — no
+   error the user sees. Check this first when awards stop working. Detail: `docs/BALANCE_SECRET.md`.
+3. **After content changes, run `build.sh`**, or the included blocks on other pages stay stale.
+4. **Deploy only with `./deploy.sh`.** It handles permissions, backups and the push; a hand rsync
+   gets the ownership wrong.
+5. **Significant work gets a changelog entry** — `./add-changelog.sh`, per the convention in
+   `../AGENTS.md`.
 
 ## Monitoring
 
-The PTC page is monitored by an automated checker in a **separate repo**:
+**Nothing watches the PTC page any more.** The link checker that lived in `~/work/monitors/`
+(Playwright, loaded `ptc.html`, waited for `#task-list a.btn-visit`, HEADed 2 random task links,
+Telegram on failure) was removed 2026-11-30 — it had been failing since 2026-04-25 and Andy
+dropped it. Site uptime is covered by Uptime Kuma (`uptime.satoshihost.com`), not by PTC-specific
+checks. If a task link is dead, a user has to report it. The replacement is planned, not built:
+`../../monitors/LINK-CHECKER-PLAN.md` (it deliberately will not click paid task links).
 
-- **Local path**: `~/work/monitors/`
-- **Script**: `check_links.py` — uses Playwright (headless Chromium) to load `ptc.html`, waits for `#task-list a.btn-visit` to render, then checks 2 random task links
-- **Workflow**: `.github/workflows/check_links.yml` — runs daily at 9 AM UTC via GitHub Actions
-- **Alerts**: Telegram bot (credentials in GitHub Secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`)
-- **Selector**: `#task-list a.btn-visit` — if this selector doesn't match, the script alerts that tasks failed to render
+## Archive
 
-**Important for debugging**: If the checker reports tasks not rendering, the issue is likely in the script/selector rather than the page itself. The script looks specifically for `a.btn-visit` inside `#task-list` — check that the PTC page still uses those exact IDs/classes before making page changes.
+- The ecosystem roster, the "user data must never be exposed" rule and the changelog block were
+  removed 2026-11-29 — they now live once, in `../AGENTS.md` and `../../AGENTS.md`. Nothing local
+  was lost: the paths, secret locations and the changelog script itself are all still here.
 
-**Excluded domains** (paid rotation links, skipped by checker): `rotate5url.com`, `rotate4all`
-
-## Important Rules
-
-1. **Data Protection**: User data in `/var/clickforcharity-data/` must never be exposed or accidentally committed
-2. **Build Process**: After content changes, run `build.sh` to update included files across pages
-3. **Deployment**: Always use `deploy.sh` — it handles permissions, backups, and git push correctly
-4. **Data Directory**: Kept parallel to `/site/`, not inside it — never rsync or deploy to it
-
-## Quick Reference
-
-### Common Commands
-
-```bash
-# Build — updates included content across all pages
-./build.sh
-
-# Deploy — commits, pushes to GitHub, rsyncs to server, fixes permissions
-./deploy.sh
-
-# Check server directly
-ssh clickforcharity
-```
-
-### Project Directories
-
-| Path | Purpose |
-|------|---------|
-| `/home/andy/work/projects/clickforcharity.net/site/` | Web root (HTML, PHP, assets) |
-| `/home/andy/work/projects/clickforcharity.net/site/api/` | PHP API endpoints |
-| `/home/andy/work/projects/clickforcharity.net/includes/` | Reusable HTML includes (source for build.sh, NOT inside site/) |
-| `/home/andy/work/projects/clickforcharity.net/docs/` | Documentation |
-| `/var/clickforcharity-data/` | Live user data (not in repo) |
-
-### Important Files
-
-- `build.sh` — updates included content across pages
-- `deploy.sh` — handles deployment with permissions and git push
-- `site/api/` — all PHP API endpoints
-- `AGENTS.md` — this file (agent guide)
-
----
-
-## Changelog — AI Agent Reminder
-
-After completing **significant work** on this project, run from the repo root:
-
-```bash
-./add-changelog.sh "Category" "One-line description for non-technical readers."
-```
-
-Then deploy:
-```bash
-bash /home/andy/work/projects/clickforcharity.net/deploy.sh
-```
-
-**What counts as significant**: new features, bug fixes with user impact, task/ad system changes, deployment changes. Skip typos, refactors, style tweaks, WIP.
-
-Common categories: `Feature`, `Bug Fix`, `Security`, `UI`, `Ad System`, `API`, `Deployment`
+*Last updated: 2026-11-29*
