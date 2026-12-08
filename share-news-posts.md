@@ -17,15 +17,25 @@ For now a person can add that task by hand in `admin-simple-tasks.html` when a n
 
 ## Source for recipient posts
 
+Round 1 code is local until the token is provisioned on RN1 and DirectSponsor is deployed.
 The recipient roster comes from
 `https://directsponsor.net/api/simple-profile.php?action=recipients` (`usernames` in the
-response). DirectSponsor reads the `recipient` role from its server-side
+response). The agent must send `X-Agent-Token` from its server-side secret file; missing or
+incorrect tokens receive HTTP 403. DirectSponsor reads the token from `/etc/ds-agent-token`
+outside the web root (not from the repo) and the `recipient` role from its server-side
 `userdata/profiles/{userId}-{username}.txt` JSON files; the endpoint returns only usernames.
 Do not infer recipients from the fundraiser `list`: it omits people without an active fundraiser.
 
 For each username, read
 `https://directsponsor.net/api/posts-api.php?action=user_posts&username=X` for their posts
-(including ordinary posts). `news_feed` is a narrower feed: recipient **News updates** only.
+(including ordinary posts). This action returns **all** of that user's posts in one response,
+newest `created` first; it has no `limit`, `offset`, or pagination. `feed` does paginate
+(`limit`/`offset`), but mixes all users. `news_feed` is a narrower feed: recipient
+**News updates** only.
+Posts and fundraisers return `promote: "yes"` or `"no"`; old items without a choice return
+`"no"`. Only create a promotion task for an explicit `"yes"`; a recipient can change that
+choice on edit. Fundraiser `list` contains only the current active fundraiser per recipient;
+`user_projects&username=X` returns active and completed records.
 The post `updated` and fundraiser `last_updated` fields are Unix timestamps; neither feed
 turns an absent post into a closed-status record.
 
