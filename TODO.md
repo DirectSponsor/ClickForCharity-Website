@@ -4,7 +4,8 @@
   accounts we still have and whether it actually works; remove dead or unavailable
   placements, replace them with active ads where appropriate, and adjust the page
   so it does not leave empty paid slots.
-- [ ] Decide how long to retain local and remote deploy archives. Automatic pruning was
-  removed so a deploy cannot silently discard the last usable rollback copy.
+- [ ] Review the seven old local deploy archives in `~/backups/clickforcharity-deploys/`
+  and decide which to remove. Deploys no longer create local tarballs; server rollback
+  archives are kept to two after verification and explicit confirmation.
 
 *Last updated: 2026-12-08*

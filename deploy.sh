@@ -9,7 +9,6 @@ set -e  # Exit on any error
 REMOTE_HOST="clickforcharity"
 REMOTE_PATH="/var/www/clickforcharity.net/public_html"
 LOCAL_PATH="$(pwd)"
-BACKUP_DIR="$HOME/backups/clickforcharity-deploys"
 REMOTE_BACKUP_DIR="/root/backups/clickforcharity-deploys"
 
 # Non-interactive mode: -y / --auto / DEPLOY_AUTO=1 skips prompts (not deletions)
@@ -120,32 +119,6 @@ pre_deploy_checks() {
     success "Pre-deployment checks passed"
 }
 
-# Create local backup
-create_local_backup() {
-    log "Creating local backup..."
-    
-    mkdir -p -m 700 "$BACKUP_DIR"
-    chmod 700 "$BACKUP_DIR"
-    
-    local backup_file
-    backup_file=$(mktemp --suffix=.tar.gz "$BACKUP_DIR/clickforcharity-local-$(date +%Y%m%d-%H%M%S)-XXXXXX")
-    
-    (umask 077
-        tar -czf "$backup_file" \
-            --exclude='.git' \
-            --exclude='node_modules' \
-            --exclude='*.tmp' \
-            --exclude='*.log' \
-            --exclude='deploy.sh' \
-            -C "$(dirname "$LOCAL_PATH")" \
-            "$(basename "$LOCAL_PATH")"
-    )
-    tar -tzf "$backup_file" >/dev/null
-    tar -tf "$backup_file" "$(basename "$LOCAL_PATH")/site/index.html" >/dev/null
-    
-    success "Local backup created: $backup_file"
-}
-
 # Snapshot the actual live webroot, including server-only analytics, before --delete.
 create_remote_backup() {
     log "Backing up live webroot outside the webroot..."
@@ -237,6 +210,57 @@ fix_permissions() {
     success "Permissions updated"
 }
 
+# Keep the two newest verified live-site snapshots, but never delete one without
+# showing the exact paths and receiving a separate confirmation.
+prune_remote_backups() {
+    local old file kept
+    old=$(ssh "$REMOTE_HOST" </dev/null \
+        "set -o pipefail; find '$REMOTE_BACKUP_DIR' -maxdepth 1 -type f -name 'webroot-*.tar.gz' -printf '%f\n' | sort -r | tail -n +3") ||
+        error "Could not list server backups; no archives removed."
+    [[ -n "$old" ]] || return 0
+
+    kept=$(ssh "$REMOTE_HOST" </dev/null \
+        "set -o pipefail; find '$REMOTE_BACKUP_DIR' -maxdepth 1 -type f -name 'webroot-*.tar.gz' -printf '%f\n' | sort -r | awk 'NR <= 2'") ||
+        error "Could not list the two newest backups; no archives removed."
+    while IFS= read -r file; do
+        [[ "$file" =~ ^webroot-[0-9]{8}-[0-9]{6}-[a-zA-Z0-9]{6}\.tar\.gz$ ]] ||
+            error "Unexpected backup filename; refusing to prune."
+        ssh "$REMOTE_HOST" </dev/null \
+            "tar -tzf '$REMOTE_BACKUP_DIR/$file' >/dev/null && tar -tf '$REMOTE_BACKUP_DIR/$file' public_html/index.html >/dev/null" ||
+            error "A retained backup failed verification; no archives removed."
+    done <<< "$kept"
+
+    echo "Older webroot archives eligible for removal:"
+    while IFS= read -r file; do
+        [[ "$file" =~ ^webroot-[0-9]{8}-[0-9]{6}-[a-zA-Z0-9]{6}\.tar\.gz$ ]] ||
+            error "Unexpected backup filename; refusing to prune."
+        echo "  $REMOTE_HOST:$REMOTE_BACKUP_DIR/$file"
+    done <<< "$old"
+
+    if $AUTO_MODE; then
+        warning "Automatic mode leaves older archives untouched; prune with explicit confirmation."
+        return 0
+    fi
+    if ! confirm "Delete exactly these older archives? (y/N): "; then
+        warning "Older archives retained."
+        return 0
+    fi
+
+    while IFS= read -r file; do
+        ssh "$REMOTE_HOST" </dev/null "rm -- '$REMOTE_BACKUP_DIR/$file'"
+    done <<< "$old"
+    success "Older webroot archives removed."
+}
+
+verify_site() {
+    local path
+    for path in / /thank-you/ /thank-you/fonts/inter-latin.woff2 /thank-you/fonts/kavoon-latin.woff2; do
+        curl -fsSL --retry 2 --max-time 15 -o /dev/null "https://clickforcharity.net$path" ||
+            error "Live check failed for $path; backups left untouched."
+    done
+    success "Homepage, thank-you page and both fonts respond successfully."
+}
+
 # Main deployment process
 main() {
     log "🚀 Starting ClickForCharity deployment..."
@@ -262,10 +286,11 @@ main() {
     auto_commit_changes
     pre_deploy_checks
     preview_deletions
-    create_local_backup
     create_remote_backup
     deploy_files
     fix_permissions
+    verify_site
+    prune_remote_backups
     
     success "🎉 Deployment completed successfully!"
     log "Site: https://clickforcharity.net/"

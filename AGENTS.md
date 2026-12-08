@@ -76,13 +76,17 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
   ~1.1 MB); the script excludes it. No webroot symlinks were found. The exact-option rsync
   dry run exited 0 with **zero deletions**; a checksum dry run found only `thank-you/index.html`
   and `thank-you/ReadMe.txt` changed, plus four new font/licence files and their directory.
-- **Fixed and exercised on 2026-12-08:** the old local backup excluded `site/`.
-  `deploy.sh` now archives it under `~/backups/clickforcharity-deploys/`, and before rsync
-  snapshots the **actual live webroot** to `/root/backups/clickforcharity-deploys/` on es1.
-  Both archives are checked for readability and required files; the remote archive includes
-  `data/analytics/`, stays outside the webroot, and is restricted to root (directory 700,
-  file 600). `/var/clickforcharity-data/` is not in either backup or deploy. Neither backup
-  is auto-pruned; retention is a separate decision in `TODO.md`.
+- **Rollback backup:** before rsync, `deploy.sh` snapshots the actual live webroot to
+  `/root/backups/clickforcharity-deploys/` on es1. It checks archive readability and
+  required files; the archive includes `data/analytics/`, stays outside the webroot,
+  and is restricted to root (directory 700, file 600). `/var/clickforcharity-data/`
+  is outside the backup and deploy paths; the separate daily server backups cover it.
+  The old local tar under `~/backups/clickforcharity-deploys/` duplicated git-tracked
+  source and is no longer created. Existing local archives are untouched (`TODO.md`).
+- **Retention:** after successful HTTP checks of `/`, `/thank-you/` and both fonts,
+  keep the two newest verified server snapshots. `deploy.sh` lists exact older
+  archive paths and asks separately before removing them; `--auto` leaves them
+  untouched. A failed deploy or site check never prunes a snapshot.
 - The dry run now prints all changes, fails on rsync errors, and refuses to auto-approve
   deletions. Before any deploy inspect `git status`, the full preview and the backup path;
   confirm `data/analytics/` remains excluded from the rsync. The deploy script can still
@@ -97,13 +101,13 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
   `public_html/data/analytics/` reports in a site-code rollback; inspect any new paths
   separately because tar extraction does not delete files added by a failed deploy.
   The local tar contains the *new* source, not the previous live site; use the remote one.
-- After deployment check `/`, `/thank-you/` and both `/thank-you/fonts/*.woff2` over
-  HTTPS; confirm the thank-you page makes no Google Fonts requests.
+- After deployment, also confirm in a browser that the thank-you page makes no
+  Google Fonts requests and its countdown reaches the smiley.
 
-The 2026-12-08 deploy had zero deletions and created/verified both backups before copying
-the thank-you fonts. The server archive was mode 600 under `/root/backups/`; the live page
-and both fonts returned 200, loaded on desktop/mobile, and the timer reached its smiley
-without a Google Fonts request. No restore was run.
+The 2026-12-08 deploy had zero deletions and created/verified local and server archives
+before copying the thank-you fonts. The server archive was mode 600 under `/root/backups/`;
+the live page and both fonts returned 200, loaded on desktop/mobile, and the timer reached
+its smiley without a Google Fonts request. No restore was run.
 
 ## Monitoring
 
