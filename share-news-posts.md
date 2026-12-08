@@ -17,7 +17,6 @@ For now a person can add that task by hand in `admin-simple-tasks.html` when a n
 
 ## Source for recipient posts
 
-Round 1 code is local until the token is provisioned on RN1 and DirectSponsor is deployed.
 The recipient roster comes from
 `https://directsponsor.net/api/simple-profile.php?action=recipients` (`usernames` in the
 response). The agent must send `X-Agent-Token` from its server-side secret file; missing or
