@@ -11,7 +11,7 @@ both first. Anything below takes precedence over them.
 | **Current** | What is live now, as of 2026-11-29 |
 | **Data** | Paths, endpoints, secrets, deploy |
 | **Rules** | The things that break the site if you get them wrong |
-| **Deploy safety** | Verified paths, rollback gap, and safe deploy checks |
+| **Deploy safety** | Verified paths, rollback backups, and safe deploy checks |
 | **Monitoring** | The checker that lives in a different repo |
 | **Archive** | Decisions that no longer apply |
 
@@ -42,7 +42,7 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
 | `includes/` | Reusable HTML fragments: source for `build.sh`, **not** inside `site/` |
 | `docs/` | Documentation (`docs/BALANCE_SECRET.md`) |
 | `build.sh` | Expands includes across all pages |
-| `deploy.sh` | Commit, push, rsync to es1, fix permissions |
+| `deploy.sh` | Commit/push, preview, back up webroot, rsync to es1, verify, offer archive cleanup |
 | `add-changelog.sh` | User-facing changelog entry |
 
 ### Systems
@@ -101,7 +101,7 @@ clickforcharity.net. Part of the DirectSponsor network — shared auth, but not 
   `/var/www/clickforcharity.net/` from its `public_html/` tree. Do not overwrite newer
   `public_html/data/analytics/` reports in a site-code rollback; inspect any new paths
   separately because tar extraction does not delete files added by a failed deploy.
-  The local tar contains the *new* source, not the previous live site; use the remote one.
+  Git has the deploy source, not the previous live site; use the remote snapshot.
 - After deployment, also confirm in a browser that the thank-you page makes no
   Google Fonts requests and its countdown reaches the smiley.
 

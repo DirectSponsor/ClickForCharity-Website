@@ -162,7 +162,8 @@ sudo mkdir -p /var/clickforcharity-data/banner-ads
 sudo chown -R www-data:www-data /var/clickforcharity-data/banner-ads
 ```
 
-The `data/fallback-desktop/` and `data/fallback-floating/` directories live at `/var/www/clickforcharity.net/data/` on the server and are synced by `deploy.sh`.
+The `data/fallback-desktop/` and `data/fallback-floating/` directories are outside
+`site/` and are not synced by `deploy.sh`. Check the server copies before changing them.
 
 Server snapshot taken before this overhaul: `/root/snapshots/clickforcharity-pre-ad-overhaul-20260222-185454.tar.gz`
 
@@ -172,9 +173,10 @@ Server snapshot taken before this overhaul: `/root/snapshots/clickforcharity-pre
 
 Run `bash deploy.sh` from the project root. The script:
 1. Commits and pushes any pending git changes
-2. rsyncs `site/` to `/var/www/clickforcharity.net/public_html/`
-3. rsyncs `data/fallback-desktop/` and `data/fallback-floating/` to the server
-4. Fixes file permissions (`www-data`)
+2. Previews `site/` changes and deletions, then backs up the live webroot outside it
+3. Rsyncs `site/` to `/var/www/clickforcharity.net/public_html/`, excluding `data/analytics/`
+4. Fixes file permissions (`www-data`) and checks the site over HTTPS
+5. Offers to remove server snapshots older than the two newest, with separate confirmation
 
 **Note:** `/var/clickforcharity-data/banner-ads/` (paid ad JSON files) is on the server only — it is not in the repo and is not touched by the deploy script.
 
@@ -187,3 +189,5 @@ Run `bash deploy.sh` from the project root. The script:
 - **Expiry notifications** — email advertiser before ad expires
 - **Streaming payments** — pay-per-impression via Lightning balance (experimental)
 - **Advertiser dashboard** — view active ads, impressions, expiry
+
+*Last updated: 2026-12-08*
